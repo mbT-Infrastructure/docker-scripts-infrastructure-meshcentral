@@ -39,8 +39,18 @@ echo "Run command on \"${DEVICE}\"."
 
 DEVICE_ID="$(node meshctrl --loginuser "$SERVER_USERNAME" \
         --loginpass "$SERVER_PASSWORD" --url "$SERVER_URL" \
-        ListDevices --filter "^${DEVICE}\$" --csv | \
-    sed "s|^\([^,]*,\)\{2\}\"\([^\"]*\)\"\(,[^,]*\)\{4\}|\2|")"
+        ListDevices --json | node -e '
+    const name = process.argv[1].toLowerCase();
+    let devices;
+    try { devices = JSON.parse(require("fs").readFileSync(0, "utf8")); }
+    catch (e) { console.error("Failed to list MeshCentral devices."); process.exit(1); }
+    const matches = devices.filter((d) => typeof d.name === "string" && d.name.toLowerCase() === name);
+    if (matches.length !== 1) {
+        console.error(matches.length ? "Multiple devices found with name \"" + name + "\": " + matches.map((d) => d._id).join(", ") : "No device found with name \"" + name + "\".");
+        process.exit(1);
+    }
+    console.log(matches[0]._id.split("/").pop());
+' -- "$DEVICE")"
 mkfifo output
 node meshctrl --loginuser "$SERVER_USERNAME" --loginpass "$SERVER_PASSWORD" \
     --url "$SERVER_URL" RunCommand --id "$DEVICE_ID" --reply --run \
