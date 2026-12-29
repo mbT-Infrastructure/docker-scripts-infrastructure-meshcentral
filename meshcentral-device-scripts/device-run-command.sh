@@ -3,6 +3,12 @@ set -e
 
 COMMAND=""
 DEVICE=""
+WORKING_DIR="${TMPDIR:-/tmp}/temp-$(basename "$0")-$BASHPID"
+
+function cleanup {
+    rm -f -r "$WORKING_DIR"
+}
+trap cleanup EXIT
 
 # help message
 for ARGUMENT in "$@"; do
@@ -51,11 +57,13 @@ DEVICE_ID="$(node meshctrl --loginuser "$SERVER_USERNAME" \
     }
     console.log(matches[0]._id.split("/").pop());
 ' -- "$DEVICE")"
-mkfifo output
+
+mkdir --mode=700 "$WORKING_DIR"
+
+mkfifo "$WORKING_DIR/output"
 node meshctrl --loginuser "$SERVER_USERNAME" --loginpass "$SERVER_PASSWORD" \
     --url "$SERVER_URL" RunCommand --id "$DEVICE_ID" --reply --run \
     "bash -c '( ${COMMAND[*]//"'"/"'\''"} ) || echo -n failedRunCommand'" \
-        | tee output &
-tail --lines 1 < output \
+        | tee "${WORKING_DIR}/output" &
+tail --lines 1 < "${WORKING_DIR}/output" \
     | grep --invert-match --silent failedRunCommand
-rm output
